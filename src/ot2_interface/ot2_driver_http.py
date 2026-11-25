@@ -2,10 +2,10 @@
 
 import subprocess
 import time
-from uuid import uuid4
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from uuid import uuid4
 
 import requests
 import yaml
@@ -13,6 +13,13 @@ from urllib3 import Retry
 
 from ot2_interface.config import OT2_Config, PathLike, parse_ot2_args
 from ot2_interface.protopiler.protopiler import ProtoPiler
+
+SIMULATION_IMPORT_ERROR = (
+    "Simulation mode needs the opentrons package, which is a required dependency "
+    "of ot2_module and should always be present. Its absence means a broken "
+    "install rather than a missing extra: reinstall with 'pip install ot2_module', "
+    "or rebuild the container image."
+)
 
 
 class RobotStatus(Enum):
@@ -134,7 +141,7 @@ class OT2_Driver:
                 resource_path=resource_path,
                 protocol_out_path=protocol_out_path,
             )
-            print("resource_file = {}".format(str(resource_file)))
+            print(f"resource_file = {resource_file!s}")
             (
                 protocol_out_path,
                 protocol_resource_file,
@@ -146,8 +153,7 @@ class OT2_Driver:
             )
 
             return protocol_out_path, protocol_resource_file
-        else:
-            return config_path, None
+        return config_path, None
 
     def _simulate_protocol(self, protocol_path: Path) -> Tuple[str, str]:
         """Run the compiled protocol through Opentrons' own simulator.
@@ -164,13 +170,11 @@ class OT2_Driver:
         try:
             from opentrons.simulate import simulate
         except ImportError as e:
-            raise RuntimeError(
-                "Simulation mode needs the opentrons package, which is an optional "
-                "dependency. Install it with: pip install 'ot2_module[simulation]'"
-            ) from e
+            raise RuntimeError(SIMULATION_IMPORT_ERROR) from e
 
         with protocol_path.open() as protocol_file:
             runlog, _bundle = simulate(protocol_file, str(protocol_path))
+            print(runlog)  # Print the simulated protocol steps in the logs.
 
         run_id = f"simulated-{uuid4()}"
         self._simulated_runs[run_id] = {
@@ -206,7 +210,7 @@ class OT2_Driver:
         transfer_url = f"{self.base_url}/protocols"
         files = {"files": protocol_path.open("rb")}
 
-        # transfer the protocol
+        # Transfer the protocol
         transfer_resp = requests.post(
             url=transfer_url, files=files, headers=self.headers, timeout=600
         )
@@ -215,7 +219,7 @@ class OT2_Driver:
         print(transfer_resp.reason)
         protocol_id = transfer_resp.json()["data"]["id"]
 
-        # create the run
+        # Create the run
         run_url = f"{self.base_url}/runs"
         run_json = {"data": {"protocolId": protocol_id}}
         run_resp = requests.post(
@@ -263,12 +267,10 @@ class OT2_Driver:
                     RunStatus.STOPPED,
                 }:
                     break
-                else:
-                    time.sleep(1)
+                time.sleep(1)
 
             except Exception as e:
                 print(e)
-                pass
 
         return self.get_run(run_id)
 
@@ -396,9 +398,22 @@ class OT2_Driver:
         Dict
             The response json dictionary
         """
+        if self.simulation:
+            # No instrument to ask, and the configured address is unroutable, so
+            # falling through would block on the TCP connect forever and leave the
+            # node wedged as busy after an otherwise successful simulated run.
+            # An empty command list is the honest answer: simulation moves nothing,
+            # so there is no physical state for the caller to reconcile.
+            result = dict(self._simulated_runs[run_id])
+            result["commands"] = {"data": []}
+            return result
+
         run_url = f"{self.base_url}/runs/{run_id}"
         run_resp = requests.get(
-            url=run_url, headers=self.headers, params={"cursor": 0, "pageLength": 1000}
+            url=run_url,
+            headers=self.headers,
+            params={"cursor": 0, "pageLength": 1000},
+            timeout=60,
         )
 
         if run_resp.status_code != 200:
@@ -409,6 +424,7 @@ class OT2_Driver:
             url=commands_url,
             headers=self.headers,
             params={"cursor": 0, "pageLength": 1000},
+            timeout=60,
         )
 
         if commands_resp.status_code != 200:
@@ -504,7 +520,7 @@ class OT2_Driver:
         """
         # sanitize preceding '/'
         request_extension = (
-            request_extension if "/" != request_extension[0] else request_extension[1:]
+            request_extension if request_extension[0] != "/" else request_extension[1:]
         )
         url = f"{self.base_url}/{request_extension}"
 
@@ -516,8 +532,7 @@ class OT2_Driver:
             raise Exception(
                 "No request method specified, please provide GET, POST, UPDATE, DELETE as keyword argument"
             )
-        else:
-            kwargs["method"] = kwargs["method"].upper()
+        kwargs["method"] = kwargs["method"].upper()
 
         return requests.request(url=url, **kwargs)
 

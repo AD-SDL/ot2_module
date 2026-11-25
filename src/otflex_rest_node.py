@@ -15,7 +15,10 @@ from madsci.node_module.helpers import action
 from madsci.node_module.rest_node_module import RestNode
 from typing_extensions import Annotated
 
-from ot2_interface.ot2_driver_http import OT2_Config, OT2_Driver
+from ot2_interface.ot2_driver_http import (
+    OT2_Config,
+    OT2_Driver,
+)
 
 
 class OT2NodeConfig(RestNodeConfig):
@@ -24,8 +27,8 @@ class OT2NodeConfig(RestNodeConfig):
     simulation: bool = False
     """Run with no connection to a robot. Protocols are compiled as usual and then
     executed by opentrons.simulate rather than sent to the instrument, so protocol
-    errors are still caught. Needs the optional dependency: pip install
-    'ot2_module[simulation]'."""
+    errors are still caught. No extra install is needed; opentrons is a required
+    dependency and every image can run simulation mode."""
 
     ot2_ip: Optional[str] = None
     "ip of opentrons device"
@@ -128,6 +131,7 @@ class OT2Node(RestNode):
         # real machine by accident.
         if self.config.ot2_ip is None and not self.config.simulation:
             raise ValueError("OT2 IP address is not configured.")
+
         try:
             self.ot2_interface = OT2_Driver(
                 OT2_Config(ip=self.config.ot2_ip or "192.0.2.1"),
@@ -451,7 +455,6 @@ class OT2Node(RestNode):
 
             if response_flag == "succeeded":
                 # TODO logging
-                pass
                 # Path(logs_folder_path).mkdir(parents=True, exist_ok=True)
                 # with open(Path(logs_folder_path) / f"{run_id}.json", "w") as f:
                 #     json.dump(state.ot2.get_run_log(run_id), f, indent=2)
@@ -461,15 +464,13 @@ class OT2Node(RestNode):
                 # if resource_config_path:
                 #   response.resources = str(resource_config_path)
                 return self.ot2_interface.get_run_log(run_id)
-            elif response_flag == "stopped":
-                pass
+            if response_flag == "stopped":
                 # Path(logs_folder_path).mkdir(parents=True, exist_ok=True)
                 # with open(Path(logs_folder_path) / f"{run_id}.json", "w") as f:
                 #     json.dump(state.ot2.get_run_log(run_id), f, indent=2)
                 #     return StepFileResponse(status=StepStatus.FAILED, files={"log": f.name})
                 raise Exception("Run was stopped")
-            elif response_flag == "failed":
-                pass
+            if response_flag == "failed":
                 # response = StepResponse()
                 # response.status = StepStatus.FAILED
                 # response.error = "an error occurred"
@@ -498,7 +499,7 @@ class OT2Node(RestNode):
         self.logger.log(f"{protocol_file_path.resolve()=}")
         try:
             protocol_id, run_id = self.ot2_interface.transfer(protocol_file_path)
-            self.logger.log(
+            self.logger.log_info(
                 "OT2 " + self.node_info.node_name + " protocol transfer successful"
             )
 
@@ -508,7 +509,7 @@ class OT2Node(RestNode):
             print(resp)
             if resp["data"]["status"] == "succeeded":
                 # poll_OT2_until_run_completion()
-                self.logger.log(
+                self.logger.log_info(
                     "OT2 "
                     + self.node_info.node_name
                     + " succeeded in executing a protocol"
@@ -520,7 +521,7 @@ class OT2Node(RestNode):
                 )
                 return "succeeded", response_msg, run_id
 
-            elif resp["data"]["status"] == "stopped":
+            if resp["data"]["status"] == "stopped":
                 self.logger.log(
                     "OT2 "
                     + self.node_info.node_name
@@ -533,20 +534,17 @@ class OT2Node(RestNode):
                 )
                 return "stopped", response_msg, run_id
 
-            else:
-                self.logger.log(
-                    "OT2 "
-                    + self.node_info.node_name
-                    + " failed in executing a protocol"
-                )
-                self.logger.log(resp["data"])
-                response_msg = (
-                    "OT2 "
-                    + self.node_info.node_name
-                    + " failed running a protocol\n"
-                    + str(resp["data"])
-                )
-                return "failed", response_msg, run_id
+            self.logger.log(
+                "OT2 " + self.node_info.node_name + " failed in executing a protocol"
+            )
+            self.logger.log(resp["data"])
+            response_msg = (
+                "OT2 "
+                + self.node_info.node_name
+                + " failed running a protocol\n"
+                + str(resp["data"])
+            )
+            return "failed", response_msg, run_id
         except Exception as err:
             if "no route to host" in str(err.args).lower():
                 response_msg = "No route to host error. Ensure that this container \
@@ -615,21 +613,13 @@ class OT2Node(RestNode):
         """Extract useful information from the ot2's logs"""
         try:
             for command in logs["commands"]["data"]:
-                if command["commandType"] == "aspirate":
+                if (
+                    command["commandType"] == "aspirate"
+                    or command["commandType"] == "dispense"
+                    or command["commandType"] == "pickUpTip"
+                    or command["commandType"] == "dropTip"
+                ):
                     resource = self.find_resource(logs, command)
-                    print(resource)
-                    # self.resource_client.decrease_resource(command["params"]["volume"])
-                elif command["commandType"] == "dispense":
-                    resource = self.find_resource(logs, command)
-                    print(resource)
-                    # self.resource_client.decrease_resource(command["params"]["volume"])
-                elif command["commandType"] == "pickUpTip":
-                    resource = self.find_resource(logs, command)
-
-                    print(resource)
-                elif command["commandType"] == "dropTip":
-                    resource = self.find_resource(logs, command)
-
                     print(resource)
                     # self.resource_client.decrease_resource(command["params"]["volume"])
         except Exception:

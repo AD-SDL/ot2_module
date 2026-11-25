@@ -20,7 +20,19 @@ dependencies = [
     #   typing_extensions both rest nodes
     "pandas",
     "openpyxl>=3.1.5",
-    "typing_extensions"
+    "typing_extensions",
+    # Opentrons' own simulator. Simulation mode uses it to execute a compiled
+    # protocol without a robot. It was an optional [simulation] extra until every
+    # build started needing it; carrying it unconditionally costs roughly 54 MB and
+    # nine packages in images that never run simulation mode, which is the accepted
+    # price of having one image instead of two.
+    #
+    # The pin is bounded on BOTH sides and neither bound is arbitrary:
+    #   9.x and 10.x REFUSE OT-2 protocols. OT-2 support moved to a separate
+    #     "opentrons-ot2" distribution which is not published on PyPI.
+    #   7.5 and older break on Python 3.12, they call the removed asyncio.coroutine.
+    # 8.8.2 handles OT-2 and Flex, up to apiLevel 2.27.
+    "opentrons~=8.8.2",
 ]
 requires-python = ">=3.10"
 readme = "README.md"
@@ -52,16 +64,11 @@ paths = [".env.example"]
 distribution = true
 
 [project.optional-dependencies]
-# Opentrons' own simulator, used by simulation mode to execute a compiled protocol
-# without a robot. Kept optional because it adds roughly 54 MB and nine packages
-# that a production container never imports.
-#
-# The pin is bounded on BOTH sides and neither bound is arbitrary:
-#   9.x and 10.x REFUSE OT-2 protocols. OT-2 support moved to a separate
-#     "opentrons-ot2" distribution which is not published on PyPI.
-#   7.5 and older break on Python 3.12, they call the removed asyncio.coroutine.
-# 8.8.2 handles OT-2 and Flex, up to apiLevel 2.27.
-simulation = ["opentrons~=8.8.2"]
+# Retained as an empty no-op so that `pip install ot2_module[simulation]`, and any
+# build still passing MODULE_EXTRAS="[simulation]", keep resolving instead of failing
+# on an unknown extra. Opentrons moved into the base dependencies above; there is
+# nothing left for this extra to add. Safe to delete once no caller references it.
+simulation = []
 
 [build-system]
 requires = ["pdm-backend"]

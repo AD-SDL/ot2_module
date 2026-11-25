@@ -10,10 +10,13 @@ The most important settings to configure:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `NODE_OT2_IP` | _(required)_ | IP address of the Opentrons robot |
+| `NODE_OT2_IP` | _(required unless simulating)_ | IP address of the Opentrons robot |
+| `NODE_SIMULATION` | `false` | Run without a robot — see [Simulation Mode](#simulation-mode) |
 | `NODE_URL` | `http://127.0.0.1:2000/` | URL the node binds to and advertises |
-| `NODE_NODE_NAME` | _(class name)_ | Human-readable name registered with MADSci |
-| `NODE_NODE_ID` | _(auto-generated)_ | Stable node identifier (ULID); set to persist identity across restarts |
+| `NODE_NAME` | _(class name)_ | Human-readable name registered with MADSci |
+| `NODE_ID` | _(auto-generated)_ | Stable node identifier (ULID); set to persist identity across restarts |
+
+Note the env var names are not doubled: the `NODE_` prefix plus the `node_name` field gives `NODE_NAME`, not `NODE_NODE_NAME`.
 
 Configuration is loaded in priority order: environment variables > `.env` file > `settings.yaml`. A minimal `settings.yaml` might look like:
 
@@ -61,10 +64,21 @@ uv pip install .
 ## Running the Node
 
 ```bash
-python -m ot2_rest_node
+python -m ot2_rest_node      # OT-2
+python -m otflex_rest_node   # Opentrons Flex
 ```
 
-The node reads all settings from `settings.yaml`, environment variables, or `.env`. The Opentrons robot HTTP API must be reachable at the configured `NODE_OT2_IP`.
+The node reads all settings from `settings.yaml`, environment variables, or `.env`. The Opentrons robot HTTP API must be reachable at the configured `NODE_OT2_IP` — unless the node is running in simulation mode, in which case no IP is needed.
+
+The two entry points are near-identical; they differ only in their intrinsic deck locations (numbered nests for the OT-2, `A4`/`B4` staging nests for the Flex) and in log/state labels.
+
+## Simulation Mode
+
+Setting `simulation: true` (or `NODE_SIMULATION=True`) runs the node with no robot behind it. Protocols are compiled as usual and then executed by `opentrons.simulate` instead of being sent to an instrument, so real protocol defects are still caught: an unknown labware name, a volume beyond a pipette's capacity, aspirating from an empty slot. No `ot2_ip` is needed, and no HTTP request leaves the process.
+
+Simulation needs the `opentrons` package, and **every install and every image tag carries it.** An ordinary `pip install .` or `docker build` is all simulation mode requires. The version range is pinned on both sides for OT-2 support (`~=8.8.2`; 9.x and 10.x refuse OT-2 protocols, 7.5 and older break on Python 3.12).
+
+It was an optional `[simulation]` extra, published as a parallel set of `-sim` image tags, until that split cost more than the ~54 MB it saved: an ordinary build silently produced an image simulation stacks could not run, and the failure surfaced only at the first `run_protocol`. The `-sim` tags are gone. The `[simulation]` extra survives as an empty no-op so existing install commands keep resolving.
 
 ## Development
 
@@ -87,11 +101,17 @@ just test     # pytest (skip hardware tests with: pytest -m "not hardware")
 just dcb      # docker compose build
 ```
 
-Pre-commit also runs [pydantic-settings-export](https://github.com/jag-k/pydantic-settings-export) to keep `docs/Configuration.md` and `.env.example` up to date whenever `src/ot2_rest_node.py` changes.
+`docs/Configuration.md` and `.env.example` are generated from `OT2NodeConfig` by [pydantic-settings-export](https://github.com/jag-k/pydantic-settings-export). That generation is not currently a pre-commit hook, so after changing the config model run it yourself:
+
+```bash
+pydantic-settings-export
+```
 
 ## Docker
 
-A pre-built image is available at `ghcr.io/ad-sdl/ot2_module`. To run with Docker Compose:
+A pre-built image is available at `ghcr.io/ad-sdl/ot2_module`. One image serves both real and simulated nodes — every tag can run simulation mode, selected at runtime with `NODE_SIMULATION` — see [Simulation Mode](#simulation-mode).
+
+To run with Docker Compose:
 
 ```bash
 # Copy and edit the example settings and env files
@@ -102,6 +122,12 @@ docker compose up
 ```
 
 The container uses `network_mode: host` so it can reach the Opentrons robot on the local network. The `settings.yaml` and `.madsci/` directory are bind-mounted from the project root.
+
+The image's default command starts the OT-2 node. To run the Flex node from the same image, override it:
+
+```yaml
+command: ["python", "ot2_module/src/otflex_rest_node.py"]
+```
 
 Set `USER_ID` and `GROUP_ID` to match your host user to avoid file permission issues:
 
