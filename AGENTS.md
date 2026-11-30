@@ -116,7 +116,7 @@ The `run_protocol` action accepts a `parameters` dict. Before execution, occurre
 
 ### Docker Deployment
 - Base image: `ghcr.io/ad-sdl/madsci:v0.8.0`
-- Published image: `ghcr.io/ad-sdl/ot2_module` — one tag set for both real and simulated use; the old `-sim` tags and the `MODULE_EXTRAS` build arg are gone, since `opentrons` is now an ordinary dependency
+- Published image: `ghcr.io/ad-sdl/ot2_module` — one tag set for both real and simulated use
 - Install: `uv pip install --python ${MADSCI_VENV}/bin/python -e ./ot2_module`
 - `CMD` runs `python ot2_module/src/ot2_rest_node.py` (the Flex node needs a `command:` override)
 - The Dockerfile does **not** switch `USER`; the base entrypoint remaps UID/GID to the host's and drops privileges itself

@@ -58,11 +58,6 @@ jobs:
 
       # Build and push Docker image with Buildx
       # https://github.com/docker/build-push-action
-      #
-      # One image, one tag set. There was a parallel set of "-sim" tags built with
-      # MODULE_EXTRAS=[simulation] to add Opentrons' simulator, which the production
-      # image deliberately omitted. Opentrons is now an ordinary dependency, so every
-      # tag runs simulation mode and the suffixed tags had nothing left to vary.
       - name: Build and push Docker image
         id: build-and-push
         uses: docker/build-push-action@0565240e2d4ab88bba5387d719585280857ece09 # v5.0.0

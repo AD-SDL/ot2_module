@@ -78,8 +78,6 @@ Setting `simulation: true` (or `NODE_SIMULATION=True`) runs the node with no rob
 
 Simulation needs the `opentrons` package, and **every install and every image tag carries it.** An ordinary `pip install .` or `docker build` is all simulation mode requires. The version range is pinned on both sides for OT-2 support (`~=8.8.2`; 9.x and 10.x refuse OT-2 protocols, 7.5 and older break on Python 3.12).
 
-It was an optional `[simulation]` extra, published as a parallel set of `-sim` image tags, until that split cost more than the ~54 MB it saved: an ordinary build silently produced an image simulation stacks could not run, and the failure surfaced only at the first `run_protocol`. The `-sim` tags are gone. The `[simulation]` extra survives as an empty no-op so existing install commands keep resolving.
-
 ## Development
 
 ### Tooling overview
