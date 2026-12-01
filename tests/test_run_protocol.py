@@ -120,20 +120,7 @@ def test_simulated_valid_protocol_succeeds(module, tmp_path):
     assert result["data"]["simulated"] is True
 
 
-@pytest.mark.parametrize(
-    "module",
-    [
-        ot2_rest_node,
-        pytest.param(
-            otflex_rest_node,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="the Flex node reads a run log for run id None in "
-                "simulation and fails with KeyError: None",
-            ),
-        ),
-    ],
-)
+@pytest.mark.parametrize("module", NODE_MODULES)
 def test_simulated_rejected_protocol_fails(module, tmp_path):
     node = simulated_node(module)
     with pytest.raises(Exception, match=SIMULATOR_REJECTION):
@@ -143,10 +130,20 @@ def test_simulated_rejected_protocol_fails(module, tmp_path):
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)
+def test_simulated_run_skips_resource_tracking(module, tmp_path):
+    node = simulated_node(module)
+    node.parse_logs = MagicMock()
+    node.run_protocol(protocol=write_protocol(tmp_path), parameters={"volume": 50})
+    node.parse_logs.assert_not_called()
+
+
+@pytest.mark.parametrize("module", NODE_MODULES)
 def test_hardware_transfer_error_fails(module, tmp_path):
     node = hardware_node(module, transfer_error=ConnectionError("robot unreachable"))
     with pytest.raises(Exception, match="robot unreachable"):
         node.run_protocol(protocol=write_protocol(tmp_path), parameters={"volume": 50})
+    # No run was created, so there is no run log to ask the robot for.
+    node.ot2_interface.get_run_log.assert_not_called()
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)
@@ -154,6 +151,8 @@ def test_hardware_failed_run_fails(module, tmp_path):
     node = hardware_node(module, run_status="failed")
     with pytest.raises(Exception, match="Run failed"):
         node.run_protocol(protocol=write_protocol(tmp_path), parameters={"volume": 50})
+    # The run exists, so resource tracking still reads its log on hardware.
+    node.ot2_interface.get_run_log.assert_called_once_with("run-1")
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)

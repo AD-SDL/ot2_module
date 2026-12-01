@@ -450,7 +450,15 @@ class OT2Node(RestNode):
             with protocol.open(mode="w") as f:
                 f.write(file_text)
             response_flag, response_msg, run_id = self.execute(protocol, parameters)
-            if self.resource_client is not None:
+            # Resource tracking reconciles the physical deck against the resource
+            # manager, so it is a hardware-only concern: a simulated run moves
+            # nothing and has nothing to reconcile. When execute() failed before a
+            # run was created, run_id is None and there is no log to read either.
+            if (
+                self.resource_client is not None
+                and not self.config.simulation
+                and run_id is not None
+            ):
                 self.parse_logs(self.ot2_interface.get_run_log(run_id))
 
             if response_flag == "succeeded":
