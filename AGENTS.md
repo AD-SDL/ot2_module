@@ -22,6 +22,7 @@ just checks        # Run pre-commit (ruff lint + format + yaml/json/toml checks 
 # Tests
 just test                               # == pytest
 pytest -m "not hardware"               # Skip tests requiring a physical OT-2
+pytest tests/test_run_protocol.py       # run_protocol failure paths, both nodes, no robot or network needed
 
 # Regenerate docs/Configuration.md and .env.example from OT2NodeConfig
 pydantic-settings-export               # not run by pre-commit; invoke it by hand
@@ -112,7 +113,7 @@ The `run_protocol` action accepts a `parameters` dict. Before execution, occurre
 2. `run_protocol` substitutes parameters into the file, then calls `execute()`
 3. `execute()` calls `ot2_interface.transfer()` (upload + create run) then `ot2_interface.execute()` (play + poll)
 4. On success, `get_run_log()` is called; its output is the action's return value, and on hardware (not in simulation) it is also fed to `parse_logs()` for resource tracking
-5. A `failed` run raises. In `otflex_rest_node.py` a `stopped` run also raises; in `ot2_rest_node.py` the `stopped` branch was folded into dead code after the success `return`, so a stopped or errored run there falls off the end and returns `None`
+5. Any run that did not succeed raises, so MADSci marks the action failed. That covers a `failed` run, a `stopped` run, and an exception inside `execute()`, such as a protocol that `opentrons.simulate` rejects or a robot that cannot be reached. Never let a failure path in `run_protocol` return `None`: MADSci 0.8 records a `None` return as a successful action. `tests/test_run_protocol.py` covers these paths for both nodes
 
 ### Docker Deployment
 - Base image: `ghcr.io/ad-sdl/madsci:v0.8.0`

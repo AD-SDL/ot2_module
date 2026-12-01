@@ -477,6 +477,10 @@ class OT2Node(RestNode):
                 # if resource_config_path:
                 #   response.resources = str(resource_config_path)
                 raise Exception("Run failed: " + response_msg)
+            # execute() returns False when the transfer or the run raised, which is
+            # how a protocol rejected by opentrons.simulate arrives. Returning here
+            # would hand MADSci None, and MADSci records None as a successful action.
+            raise Exception("Run did not complete: " + response_msg)
         else:
             raise Exception("No protocol file found")
 
