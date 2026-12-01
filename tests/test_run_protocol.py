@@ -1,7 +1,9 @@
 """run_protocol must fail the action whenever the run did not succeed.
 
 MADSci records an action that returns None as SUCCEEDED, so every path through
-run_protocol that is not a successful run has to raise. These tests call the
+run_protocol that is not a successful run has to fail it. A run that never
+started (rejected protocol, unreachable robot) returns ActionFailed so the node
+stays ready; runs the robot reports as failed or stopped still raise, as before. These tests call the
 real run_protocol and execute of both node classes on a node object that was
 never started, so no MADSci manager is needed.
 
@@ -11,6 +13,7 @@ a fixture fails any test that tries to connect anywhere.
 
 Run with:  pytest tests/test_run_protocol.py
 """
+import re
 
 import os
 import socket
@@ -19,6 +22,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from madsci.common.types.action_types import ActionFailed
 
 import ot2_rest_node
 import otflex_rest_node
@@ -123,20 +127,21 @@ def test_simulated_valid_protocol_succeeds(module, tmp_path):
 @pytest.mark.parametrize("module", NODE_MODULES)
 def test_simulated_rejected_protocol_fails(module, tmp_path):
     node = simulated_node(module)
-    with pytest.raises(Exception, match=SIMULATOR_REJECTION):
-        node.run_protocol(
-            protocol=write_protocol(tmp_path), parameters={"volume": 1500}
-        )
+    result = node.run_protocol(
+        protocol=write_protocol(tmp_path), parameters={"volume": 1500}
+    )
+    # The step fails without raising, so the node is not put in an error state.
+    assert isinstance(result, ActionFailed)
+    assert re.search(SIMULATOR_REJECTION, result.errors[0].message)
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)
 def test_rejected_protocol_error_is_the_exception_text(module, tmp_path):
     node = simulated_node(module)
-    with pytest.raises(Exception, match=SIMULATOR_REJECTION) as excinfo:
-        node.run_protocol(
-            protocol=write_protocol(tmp_path), parameters={"volume": 1500}
-        )
-    message = str(excinfo.value)
+    result = node.run_protocol(
+        protocol=write_protocol(tmp_path), parameters={"volume": 1500}
+    )
+    message = result.errors[0].message
     assert message.startswith("Run did not complete: ExceptionInProtocolError")
     assert "Traceback" not in message
 
@@ -152,8 +157,9 @@ def test_simulated_run_skips_resource_tracking(module, tmp_path):
 @pytest.mark.parametrize("module", NODE_MODULES)
 def test_hardware_transfer_error_fails(module, tmp_path):
     node = hardware_node(module, transfer_error=ConnectionError("robot unreachable"))
-    with pytest.raises(Exception, match="robot unreachable"):
-        node.run_protocol(protocol=write_protocol(tmp_path), parameters={"volume": 50})
+    result = node.run_protocol(protocol=write_protocol(tmp_path), parameters={"volume": 50})
+    assert isinstance(result, ActionFailed)
+    assert "robot unreachable" in result.errors[0].message
     # No run was created, so there is no run log to ask the robot for.
     node.ot2_interface.get_run_log.assert_not_called()
 

@@ -113,7 +113,7 @@ The `run_protocol` action accepts a `parameters` dict. Before execution, occurre
 2. `run_protocol` substitutes parameters into the file, then calls `execute()`
 3. `execute()` calls `ot2_interface.transfer()` (upload + create run) then `ot2_interface.execute()` (play + poll)
 4. On success, `get_run_log()` is called; its output is the action's return value, and on hardware (not in simulation) it is also fed to `parse_logs()` for resource tracking
-5. Any run that did not succeed raises, so MADSci marks the action failed. That covers a `failed` run, a `stopped` run, and an exception inside `execute()`, such as a protocol that `opentrons.simulate` rejects or a robot that cannot be reached. Never let a failure path in `run_protocol` return `None`: MADSci 0.8 records a `None` return as a successful action. `tests/test_run_protocol.py` covers these paths for both nodes
+5. A run that did not succeed fails the action. A `failed` or `stopped` run raises, as before, which also puts the node in an error state until it is reset. A run that never started, because `execute()` caught an exception (a protocol that `opentrons.simulate` rejects, or a robot that cannot be reached), returns `ActionFailed` instead: the step fails with the error text, and the node stays ready, because a broken protocol file is not a robot fault and the next protocol can still run. Never let a failure path in `run_protocol` return `None`: MADSci 0.8 records a `None` return as a successful action. `tests/test_run_protocol.py` covers these paths for both nodes
 
 ### Docker Deployment
 - Base image: `ghcr.io/ad-sdl/madsci:v0.8.0`

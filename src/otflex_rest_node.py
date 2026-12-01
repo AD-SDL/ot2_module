@@ -5,6 +5,7 @@ import traceback
 from pathlib import Path
 from typing import Any, ClassVar, Optional
 
+from madsci.common.types.action_types import ActionFailed
 from madsci.common.types.node_types import (
     NodeIntrinsicLocationDefinition,
     NodeRepresentationTemplateDefinition,
@@ -486,9 +487,12 @@ class OT2Node(RestNode):
                 #   response.resources = str(resource_config_path)
                 raise Exception("Run failed: " + response_msg)
             # execute() returns False when the transfer or the run raised, which is
-            # how a protocol rejected by opentrons.simulate arrives. Returning here
-            # would hand MADSci None, and MADSci records None as a successful action.
-            raise Exception("Run did not complete: " + response_msg)
+            # how a protocol rejected by opentrons.simulate arrives. Returning nothing
+            # here would hand MADSci None, which it records as a successful action.
+            # Fail the step but do not raise: raising puts the node in an error state,
+            # and a broken protocol file is not a robot fault. The next protocol can
+            # still run on this robot.
+            return ActionFailed(errors=["Run did not complete: " + response_msg])
         else:
             raise Exception("No protocol file found")
 
