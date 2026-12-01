@@ -130,6 +130,18 @@ def test_simulated_rejected_protocol_fails(module, tmp_path):
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)
+def test_rejected_protocol_error_is_the_exception_text(module, tmp_path):
+    node = simulated_node(module)
+    with pytest.raises(Exception, match=SIMULATOR_REJECTION) as excinfo:
+        node.run_protocol(
+            protocol=write_protocol(tmp_path), parameters={"volume": 1500}
+        )
+    message = str(excinfo.value)
+    assert message.startswith("Run did not complete: ExceptionInProtocolError")
+    assert "Traceback" not in message
+
+
+@pytest.mark.parametrize("module", NODE_MODULES)
 def test_simulated_run_skips_resource_tracking(module, tmp_path):
     node = simulated_node(module)
     node.parse_logs = MagicMock()

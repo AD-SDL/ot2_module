@@ -565,8 +565,10 @@ class OT2Node(RestNode):
                 on the shared LAN."
                 self.logger.log(response_msg)
 
-            response_msg = f"Error: {traceback.format_exc()}"
-            print(response_msg)
+            print(f"Error: {traceback.format_exc()}")
+            # run_protocol puts this message in the action result, so keep it to
+            # the exception text. The full traceback is in the node output above.
+            response_msg = f"{type(err).__name__}: {err}"
             return False, response_msg, None
 
     def pause(self) -> None:
