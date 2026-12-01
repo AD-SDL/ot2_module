@@ -69,6 +69,8 @@ distribution = true
 # on an unknown extra. Opentrons moved into the base dependencies above; there is
 # nothing left for this extra to add. Safe to delete once no caller references it.
 simulation = []
+# Optional Isaac Sim motion backend for simulation mode (isaac_motion_url). Off unless configured.
+isaac = ["pyzmq>=25"]
 
 [build-system]
 requires = ["pdm-backend"]
