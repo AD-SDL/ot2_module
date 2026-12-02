@@ -35,6 +35,10 @@ class OT2NodeConfig(RestNodeConfig):
     "ip of opentrons device"
     rate_limit_requests: int = 500
     "max number of requests per minute to the ot2 device"
+    temp_dir: Optional[Path] = None
+    """Folder for the node's scratch files (protocol files before they are sent).
+    When unset, the node uses ~/.madsci/.ot2_temp, as it always has. Set it to use
+    another folder, for example on a shared account."""
 
 
 class OT2Node(RestNode):
@@ -103,10 +107,9 @@ class OT2Node(RestNode):
     def startup_handler(self) -> None:
         """Called to (re)initialize the node. Should be used to open connections to devices or initialize any other resources."""
         self.logger.log("Node initializing...")
-        temp_dir = Path.home() / ".madsci" / ".ot2_temp"
-        temp_dir.mkdir(exist_ok=True)
+        self.temp_dir = self._get_temp_dir()
         self.protocols_folder_path = str(
-            temp_dir / self.node_info.node_name / "protocols/"
+            self.temp_dir / self.node_info.node_name / "protocols/"
         )
         # Create templates
         self._create_ot2_templates()
@@ -164,6 +167,21 @@ class OT2Node(RestNode):
         self.run_id = None
         self.startup_has_run = True
         self.logger.info("OT2 node initialized!")
+
+    def _get_temp_dir(self) -> Path:
+        """Return the node's scratch folder, creating it and its parents if needed.
+
+        The default is ~/.madsci/.ot2_temp, the same folder the node has always
+        used. Set temp_dir (NODE_TEMP_DIR) to use another folder, for example on
+        a shared account where the home folder is shared by several users.
+        """
+        if self.config.temp_dir is not None:
+            temp_dir = Path(self.config.temp_dir).expanduser()
+        else:
+            temp_dir = Path.home() / ".madsci" / ".ot2_temp"
+        # parents=True: on a home with no ~/.madsci yet, startup used to fail here.
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        return temp_dir
 
     def _create_ot2_templates(self) -> None:
         """Create all OT2-specific resource templates."""
