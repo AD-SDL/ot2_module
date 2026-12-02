@@ -79,13 +79,6 @@ Node identity (`node_name`, `node_id`, etc.) is configured via `settings.yaml` o
 - `get_run_log()` returns an empty command list for a simulated run, and `run_protocol` skips `parse_logs()` entirely when simulating
 - `opentrons~=8.8.2` is a plain dependency (not an extra), so every install and every image tag can simulate. The pin is bounded on both sides: 9.x/10.x drop OT-2 support, ≤7.5 breaks on Python 3.12. The `[simulation]` extra still exists as an empty no-op for backward compatibility
 
-#### Optional Isaac Sim motion (OT-2 node only, off by default)
-- Setting `isaac_motion_url` (for example `tcp://127.0.0.1:5555`) makes the driver run an accepted protocol a second time, in a subprocess, under `opentrons.execute` with PRISM's ZMQ motion backend swapped in at runtime. The OT-2 in an Isaac Sim scene then moves as the real robot would. The installed opentrons is not patched
-- Allowed only with `simulation: true` and a loopback `tcp://` address; the config refuses anything else when it loads
-- `isaac_motion_identity` defaults to `env_0.<node_name>`, and `isaac_motion_timeout_s` to 1800. pyzmq comes from the `[isaac]` extra
-- The launcher is `python -m ot2_interface.isaac_motion.launcher PROTOCOL.py`. It exits non-zero if the backend swap did not take effect or no move reached the server, and the driver then marks the run failed. The summary is stored under `data.isaac_motion` in the run
-- `simulation_controller.py`, `zmq_client.py` and `axis_mapper.py` are PRISM's backend, copied unchanged apart from relative imports, so keep them diffable against PRISM rather than restyling them
-
 ### OT2 HTTP Driver
 `src/ot2_interface/ot2_driver_http.py` — `OT2_Driver` wraps the Opentrons REST API:
 - `__init__(config, retries=5, retry_backoff=1.0, retry_status_codes=None, simulation=False)` performs **no I/O** — it only builds URLs, the retry strategy, and the Protopiler
