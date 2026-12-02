@@ -14,7 +14,6 @@ from madsci.common.types.node_types import (
 from madsci.common.types.resource_types import Container, Pool, Slot, Stack
 from madsci.node_module.helpers import action
 from madsci.node_module.rest_node_module import RestNode
-from pydantic import field_validator, model_validator
 from typing_extensions import Annotated
 
 from ot2_interface.ot2_driver_http import (
@@ -40,31 +39,6 @@ class OT2NodeConfig(RestNodeConfig):
     """Folder for the node's scratch files (protocol files before they are sent).
     When unset, the node uses ~/.madsci/.ot2_temp, as it always has. Set it to use
     another folder, for example on a shared account."""
-
-    isaac_motion_url: Optional[str] = None
-    """Opt-in, simulation only, off by default. ZMQ address of an Isaac Sim OT-2 server on this machine, for
-    example tcp://127.0.0.1:5555. When set, a protocol that opentrons.simulate accepts is run a second time under
-    opentrons.execute with PRISM's motion backend swapped in at runtime, so the OT-2 in the Isaac scene moves.
-    Only loopback addresses are accepted. Needs pyzmq (the [isaac] extra)."""
-    isaac_motion_identity: Optional[str] = None
-    "ZMQ identity of this OT-2 in the Isaac scene. Default env_0.<node_name>."
-    isaac_motion_timeout_s: float = 1800.0
-    "Longest a motion run may take, in seconds."
-
-    @field_validator("isaac_motion_url")
-    @classmethod
-    def _isaac_motion_url_loopback(cls, value: Optional[str]) -> Optional[str]:
-        if value:
-            from ot2_interface.isaac_motion import require_loopback  # noqa: PLC0415
-
-            require_loopback(value)
-        return value or None
-
-    @model_validator(mode="after")
-    def _isaac_motion_needs_simulation(self) -> "OT2NodeConfig":
-        if self.isaac_motion_url and not self.simulation:
-            raise ValueError("isaac_motion_url is only allowed with simulation: true")
-        return self
 
 
 class OT2Node(RestNode):
@@ -179,23 +153,10 @@ class OT2Node(RestNode):
         if self.config.ot2_ip is None and not self.config.simulation:
             raise ValueError("OT2 IP address is not configured.")
 
-        isaac_motion = None
-        if self.config.isaac_motion_url:
-            isaac_motion = {
-                "url": self.config.isaac_motion_url,
-                "identity": self.config.isaac_motion_identity
-                or f"env_0.{self.node_info.node_name}",
-                "timeout_s": self.config.isaac_motion_timeout_s,
-            }
-            self.logger.log_info(
-                f"Isaac motion on: {isaac_motion['url']} as {isaac_motion['identity']}"
-            )
-
         try:
             self.ot2_interface = OT2_Driver(
                 OT2_Config(ip=self.config.ot2_ip or "192.0.2.1"),
                 simulation=self.config.simulation,
-                isaac_motion=isaac_motion,
             )
             if not self.config.simulation:
                 self.ot2_interface.connect()

@@ -1,11 +1,6 @@
 """Driver implemented using HTTP protocol supported by Opentrons"""
 
-import json
-import os
-import shutil
 import subprocess
-import sys
-import tempfile
 import time
 from enum import Enum
 from pathlib import Path
@@ -62,7 +57,6 @@ class OT2_Driver:
         retry_backoff: float = 1.0,
         retry_status_codes: Optional[List[int]] = None,
         simulation: bool = False,
-        isaac_motion: Optional[Dict[str, Any]] = None,
     ) -> None:
         """Initialize OT2 driver.
 
@@ -70,25 +64,9 @@ class OT2_Driver:
         ----------
         config : OT2_Config
             Dataclass of the ot2_config
-        isaac_motion : dict, optional
-            Simulation only, off by default. {"url": "tcp://127.0.0.1:<port>", "identity": "env_0.<name>",
-            "timeout_s": 1800}. After opentrons.simulate accepts a protocol, run it again under
-            opentrons.execute with the Isaac motion backend, so the OT-2 in an Isaac Sim scene moves.
-            The URL must be loopback.
         """
         self.config: OT2_Config = config
         self.simulation = simulation
-        self.isaac_motion: Optional[Dict[str, Any]] = None
-        if isaac_motion:
-            if not simulation:
-                raise ValueError("isaac_motion is only allowed in simulation mode")
-            from ot2_interface.isaac_motion import require_loopback
-
-            self.isaac_motion = {
-                "url": require_loopback(isaac_motion["url"]),
-                "identity": isaac_motion["identity"],
-                "timeout_s": float(isaac_motion.get("timeout_s") or 1800.0),
-            }
         self._simulated_runs: Dict[str, Dict] = {}
         template_dir = Path(__file__).parent.resolve() / "protopiler/protocol_templates"
         assert template_dir.exists(), f"Template dir: {template_dir} does not exist"
@@ -208,63 +186,7 @@ class OT2_Driver:
                 "protocol": str(protocol_path),
             }
         }
-        if self.isaac_motion:
-            try:
-                motion = self._run_isaac_motion(protocol_path)
-            except Exception as e:  # noqa: BLE001  never let a setup error read as success
-                motion = {"returncode": 1, "error": f"{type(e).__name__}: {e}"}
-            self._simulated_runs[run_id]["data"]["isaac_motion"] = motion
-            if motion["returncode"] != 0:
-                self._simulated_runs[run_id]["data"]["status"] = RunStatus.FAILED.value
         return f"simulated-protocol-{uuid4()}", run_id
-
-    def _run_isaac_motion(self, protocol_path: Path) -> Dict[str, Any]:
-        """Run the protocol under opentrons.execute with the Isaac motion backend, in a subprocess.
-
-        Blocks until the Isaac OT-2 has made every move (about two minutes for the colour picker protocol at the
-        real robot's speed). Returns the launcher's summary (moves, homes, wall time, return code, report path).
-        """
-        cfg = self.isaac_motion
-        work = Path(tempfile.mkdtemp(prefix="ot2_isaac_motion_"))
-        protocol_py = work / (protocol_path.stem + ".py")  # opentrons.execute needs a .py name
-        shutil.copyfile(protocol_path, protocol_py)
-        report = work / "isaac_motion_report.json"
-        env = dict(
-            os.environ,
-            OT2_SIMULATION_SERVER=cfg["url"],
-            OT2_SIMULATION_IDENTITY=cfg["identity"],
-            OT2_ISAAC_REPORT=str(report),
-        )
-        t0 = time.monotonic()
-        try:
-            proc = subprocess.run(
-                [sys.executable, "-m", "ot2_interface.isaac_motion.launcher", str(protocol_py)],
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=cfg["timeout_s"],
-            )
-            stdout, stderr, returncode = proc.stdout, proc.stderr, proc.returncode
-        except subprocess.TimeoutExpired as e:
-            stdout, stderr, returncode = e.stdout or "", f"timed out after {cfg['timeout_s']:g} s", 124
-            stdout = stdout.decode() if isinstance(stdout, bytes) else stdout
-        summary: Dict[str, Any] = {}
-        for line in stdout.splitlines():
-            if line.startswith("ISAAC_MOTION_SUMMARY "):
-                summary = json.loads(line.split(" ", 1)[1])
-        summary.update(
-            {
-                "returncode": returncode,
-                "wall_s": round(time.monotonic() - t0, 2),
-                "report_path": str(report) if report.exists() else None,
-                "stderr_tail": stderr[-2000:] if returncode else "",
-            }
-        )
-        print(
-            f"Isaac motion: returncode {returncode}, {summary.get('moves')} moves, "
-            f"{summary.get('homes')} homes, {summary['wall_s']} s"
-        )
-        return summary
 
     def transfer(self, protocol_path: PathLike) -> Tuple[str, str]:
         """Transfer the protocol file to the OT2 via http
