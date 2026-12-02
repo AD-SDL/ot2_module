@@ -1,3 +1,7 @@
+# Adapted from the OT-2 simulation backend in simlab (https://github.com/RoryMB/simlab),
+# as carried in PRISM (https://github.com/ramanathanlab/PRISM).
+# MIT License: Copyright (c) 2025 Rory Butler; Copyright (c) 2026 ramanathanlab.
+# See THIRD_PARTY_LICENSES.md in this folder for the full license texts.
 """
 ZMQ client for communicating with external physics simulation.
 """

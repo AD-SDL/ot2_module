@@ -1,3 +1,7 @@
+# Adapted from the OT-2 simulation backend in simlab (https://github.com/RoryMB/simlab),
+# as carried in PRISM (https://github.com/ramanathanlab/PRISM).
+# MIT License: Copyright (c) 2025 Rory Butler; Copyright (c) 2026 ramanathanlab.
+# See THIRD_PARTY_LICENSES.md in this folder for the full license texts.
 from __future__ import annotations
 import asyncio
 import logging
@@ -78,8 +82,8 @@ class SimulationController(Simulator):
 
         The server times the move like the OT-2's Smoothie board (speed is the combined feed rate in mm/s, None = the
         driver default; axis_max_speeds lowers single axes) and maps it onto the sim's joints. Like the real driver,
-        which waits for M400, this returns only when the move is done (PRISM projects/rpl, 24 Nov 2026; until then
-        every move returned at once and the pipette never visibly travelled).
+        which waits for M400, this returns only when the move is done. Without the wait every move returned at once
+        and the pipette never visibly travelled.
         """
         target = {ax: float(v) for ax, v in target_position.items() if ax in self.SIM_AXES}
         if not target:

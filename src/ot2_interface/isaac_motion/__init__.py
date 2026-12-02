@@ -7,8 +7,10 @@ in a subprocess (``python -m ot2_interface.isaac_motion.launcher``). The launche
 and plunger move goes to the OT-2 of an Isaac Sim scene, timed like the real robot. Only motion is sent; the Isaac
 side infers tips and liquids from that motion.
 
-``simulation_controller.py``, ``zmq_client.py`` and ``axis_mapper.py`` are PRISM's backend (ramanathanlab/PRISM,
-ProtocolGenerator/Code/forks/opentrons.patch, rpl-sim branch), copied unchanged apart from relative imports.
+``simulation_controller.py``, ``zmq_client.py`` and ``axis_mapper.py`` are adapted from the OT-2 simulation
+backend in simlab (RoryMB/simlab), as carried in PRISM (ramanathanlab/PRISM, ProtocolGenerator/Code/forks/
+opentrons.patch). The changes time each move and wait for it to finish, like the real robot. Both projects are
+MIT licensed; the license texts are in THIRD_PARTY_LICENSES.md in this folder.
 
 This module imports nothing heavy, so the node can validate its settings without pyzmq installed.
 """
