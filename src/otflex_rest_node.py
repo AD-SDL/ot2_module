@@ -5,6 +5,7 @@ import traceback
 from pathlib import Path
 from typing import Any, ClassVar, Optional
 
+from madsci.common.types.action_types import ActionFailed
 from madsci.common.types.node_types import (
     NodeIntrinsicLocationDefinition,
     NodeRepresentationTemplateDefinition,
@@ -34,6 +35,10 @@ class OT2NodeConfig(RestNodeConfig):
     "ip of opentrons device"
     rate_limit_requests: int = 500
     "max number of requests per minute to the ot2 device"
+    temp_dir: Optional[Path] = None
+    """Folder for the node's scratch files (protocol files before they are sent).
+    When unset, the node uses ~/.madsci/.ot2_temp, as it always has. Set it to use
+    another folder, for example on a shared account."""
 
 
 class OT2Node(RestNode):
@@ -86,10 +91,9 @@ class OT2Node(RestNode):
     def startup_handler(self) -> None:
         """Called to (re)initialize the node. Should be used to open connections to devices or initialize any other resources."""
         self.logger.log("Node initializing...")
-        temp_dir = Path.home() / ".madsci" / ".ot2_temp"
-        temp_dir.mkdir(exist_ok=True)
+        self.temp_dir = self._get_temp_dir()
         self.protocols_folder_path = str(
-            temp_dir / self.node_info.node_name / "protocols/"
+            self.temp_dir / self.node_info.node_name / "protocols/"
         )
         # Create templates
         self._create_ot2_templates()
@@ -146,6 +150,21 @@ class OT2Node(RestNode):
         self.run_id = None
         self.startup_has_run = True
         self.logger.info("OT-Flex node initialized!")
+
+    def _get_temp_dir(self) -> Path:
+        """Return the node's scratch folder, creating it and its parents if needed.
+
+        The default is ~/.madsci/.ot2_temp, the same folder the node has always
+        used. Set temp_dir (NODE_TEMP_DIR) to use another folder, for example on
+        a shared account where the home folder is shared by several users.
+        """
+        if self.config.temp_dir is not None:
+            temp_dir = Path(self.config.temp_dir).expanduser()
+        else:
+            temp_dir = Path.home() / ".madsci" / ".ot2_temp"
+        # parents=True: on a home with no ~/.madsci yet, startup used to fail here.
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        return temp_dir
 
     def _create_ot2_templates(self) -> None:
         """Create all OT2-specific resource templates."""
@@ -450,7 +469,15 @@ class OT2Node(RestNode):
             with protocol.open(mode="w") as f:
                 f.write(file_text)
             response_flag, response_msg, run_id = self.execute(protocol, parameters)
-            if self.resource_client is not None:
+            # Resource tracking reconciles the physical deck against the resource
+            # manager, so it is a hardware-only concern: a simulated run moves
+            # nothing and has nothing to reconcile. When execute() failed before a
+            # run was created, run_id is None and there is no log to read either.
+            if (
+                self.resource_client is not None
+                and not self.config.simulation
+                and run_id is not None
+            ):
                 self.parse_logs(self.ot2_interface.get_run_log(run_id))
 
             if response_flag == "succeeded":
@@ -477,6 +504,13 @@ class OT2Node(RestNode):
                 # if resource_config_path:
                 #   response.resources = str(resource_config_path)
                 raise Exception("Run failed: " + response_msg)
+            # execute() returns False when the transfer or the run raised, which is
+            # how a protocol rejected by opentrons.simulate arrives. Returning nothing
+            # here would hand MADSci None, which it records as a successful action.
+            # Fail the step but do not raise: raising puts the node in an error state,
+            # and a broken protocol file is not a robot fault. The next protocol can
+            # still run on this robot.
+            return ActionFailed(errors=["Run did not complete: " + response_msg])
         else:
             raise Exception("No protocol file found")
 
@@ -553,8 +587,10 @@ class OT2Node(RestNode):
                 on the shared LAN."
                 self.logger.log(response_msg)
 
-            response_msg = f"Error: {traceback.format_exc()}"
-            print(response_msg)
+            print(f"Error: {traceback.format_exc()}")
+            # run_protocol puts this message in the action result, so keep it to
+            # the exception text. The full traceback is in the node output above.
+            response_msg = f"{type(err).__name__}: {err}"
             return False, response_msg, None
 
     def pause(self) -> None:
