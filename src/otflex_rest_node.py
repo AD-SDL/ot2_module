@@ -1,7 +1,6 @@
 #! /usr/bin/env python3
 """OT-FLex Node Module implementation"""
 
-import tempfile
 import traceback
 from pathlib import Path
 from typing import Any, ClassVar, Optional
@@ -36,9 +35,9 @@ class OT2NodeConfig(RestNodeConfig):
     rate_limit_requests: int = 500
     "max number of requests per minute to the ot2 device"
     temp_dir: Optional[Path] = None
-    """Folder for the node's scratch files. When unset, the node makes a private
-    folder under the system temporary directory at startup, so it never writes into
-    a home folder that other users or nodes may share."""
+    """Folder for the node's scratch files (protocol files before they are sent).
+    When unset, the node uses ~/.madsci/.ot2_temp, as it always has. Set it to use
+    another folder, for example on a shared account."""
 
 
 class OT2Node(RestNode):
@@ -152,22 +151,19 @@ class OT2Node(RestNode):
         self.logger.info("OT-Flex node initialized!")
 
     def _get_temp_dir(self) -> Path:
-        """Return the node's scratch folder, creating it if needed.
+        """Return the node's scratch folder, creating it and its parents if needed.
 
-        A configured temp_dir is used as given. Otherwise the node makes a private
-        folder (mode 0700) under the system temporary directory, the way MADSci
-        stores uploaded action files. It is made once per process, so a reset does
-        not leave a new folder behind each time.
+        The default is ~/.madsci/.ot2_temp, the same folder the node has always
+        used. Set temp_dir (NODE_TEMP_DIR) to use another folder, for example on
+        a shared account where the home folder is shared by several users.
         """
         if self.config.temp_dir is not None:
             temp_dir = Path(self.config.temp_dir).expanduser()
-            temp_dir.mkdir(parents=True, exist_ok=True)
-            return temp_dir
-        if getattr(self, "_default_temp_dir", None) is None:
-            self._default_temp_dir = Path(
-                tempfile.mkdtemp(prefix=f"ot2_module_{self.node_info.node_name}_")
-            )
-        return self._default_temp_dir
+        else:
+            temp_dir = Path.home() / ".madsci" / ".ot2_temp"
+        # parents=True: on a home with no ~/.madsci yet, startup used to fail here.
+        temp_dir.mkdir(parents=True, exist_ok=True)
+        return temp_dir
 
     def _create_ot2_templates(self) -> None:
         """Create all OT2-specific resource templates."""

@@ -1,8 +1,9 @@
-"""The node's scratch folder comes from config, with a default outside any home.
+"""The node's scratch folder defaults to ~/.madsci/.ot2_temp and can be configured.
 
-startup_handler used to create ~/.madsci/.ot2_temp. On a shared account that
-is a folder every user and node writes to, and on a home with no ~/.madsci the
-node failed to start at all. These tests run the real startup_handler of both
+The default is unchanged from before. What changed: startup used to fail on a
+home with no ~/.madsci (the folder was created without its parents), and the
+folder can now be moved with temp_dir (NODE_TEMP_DIR), for example on a shared
+account. These tests run the real startup_handler of both
 node classes in simulation, with a mock resource client, a home folder that has
 no .madsci in it, and the working directory moved to a scratch folder.
 
@@ -12,7 +13,6 @@ Run with:  pytest tests/test_temp_dir.py
 """
 
 import socket
-import stat
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -68,14 +68,20 @@ def started_node(module, **config):
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)
-def test_default_temp_dir_is_private_and_outside_home(module, sandbox):
+def test_default_temp_dir_is_madsci_ot2_temp_as_before(module, sandbox):
     node = started_node(module)
-    assert node.temp_dir.parent == sandbox.system_tmp
-    assert node.temp_dir.name.startswith("ot2_module_test_ot2_")
-    assert stat.S_IMODE(node.temp_dir.stat().st_mode) == 0o700
+    assert node.temp_dir == sandbox.home / ".madsci" / ".ot2_temp"
+    assert node.temp_dir.is_dir()
     assert Path(node.protocols_folder_path).is_relative_to(node.temp_dir)
-    # Nothing was written into the home folder, and startup did not need it.
-    assert list(sandbox.home.iterdir()) == []
+    assert list(sandbox.system_tmp.iterdir()) == []
+
+
+@pytest.mark.parametrize("module", NODE_MODULES)
+def test_default_works_on_a_home_with_no_madsci_folder(module, sandbox):
+    # The sandbox home starts empty; before this fix startup raised FileNotFoundError.
+    assert not (sandbox.home / ".madsci").exists()
+    node = started_node(module)
+    assert node.temp_dir.is_dir()
 
 
 @pytest.mark.parametrize("module", NODE_MODULES)
@@ -102,5 +108,4 @@ def test_reset_reuses_the_default_temp_dir(module, sandbox):
     node = started_node(module)
     first = node.temp_dir
     node.startup_handler()
-    assert node.temp_dir == first
-    assert list(sandbox.system_tmp.iterdir()) == [first]
+    assert node.temp_dir == first == sandbox.home / ".madsci" / ".ot2_temp"
