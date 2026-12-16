@@ -16,6 +16,9 @@ COPY ./pyproject.toml ot2_module/pyproject.toml
 
 # Install into the madsci venv (system pip would land in /usr/lib site-packages,
 # invisible to the venv interpreter the entrypoint actually runs).
+#
+# Opentrons' simulator is a plain dependency in pyproject.toml, so every image this
+# builds can run simulation mode. 
 RUN --mount=type=cache,target=/root/.cache \
     uv pip install --python ${MADSCI_VENV}/bin/python -e ./ot2_module
 
